@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121418">
+<meta name="description" content="Afinador y metrónomo para guitarra y bajo">
+<title>Trastes</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main>
+  <!-- AFINADOR -->
+  <section id="view-tuner" class="view active">
+    <h1>Afinador</h1>
+    <select id="tuning-select" aria-label="Afinación"></select>
+
+    <div class="tuner-display" id="tuner-display">
+      <div class="note"><span id="t-note">–</span><sub id="t-oct"></sub></div>
+      <div class="meter">
+        <div class="arc"></div>
+        <div class="zero"></div>
+        <div id="t-needle" class="needle"></div>
+      </div>
+      <div class="readout"><span id="t-cents">±0</span> cents · <span id="t-hz">— Hz</span></div>
+      <div id="t-hint" class="hint">Activa el micrófono y toca una cuerda</div>
+    </div>
+
+    <div id="strings" class="strings"></div>
+    <p class="small muted">Pulsa una cuerda para oír su nota de referencia.</p>
+
+    <button id="t-start" class="primary big">🎤 Activar micrófono</button>
+
+    <div class="grid">
+      <label>La4 (Hz)<input type="number" id="a4" min="415" max="466" value="440"></label>
+      <label>Notación
+        <select id="notation"><option value="latin">Do Re Mi</option><option value="en">C D E</option></select>
+      </label>
+    </div>
+  </section>
+
+  <!-- METRÓNOMO -->
+  <section id="view-metro" class="view">
+    <h1>Metrónomo</h1>
+    <div class="bpm-box">
+      <button class="round" id="m-minus" aria-label="Bajar tempo">−</button>
+      <div class="bpm"><div id="m-bpm">100</div><div id="m-tempo-name" class="muted small">Andante</div></div>
+      <button class="round" id="m-plus" aria-label="Subir tempo">+</button>
+    </div>
+    <input type="range" id="m-slider" min="20" max="300" value="100" aria-label="Tempo">
+
+    <div id="m-beats" class="beats"></div>
+    <p class="small muted">Toca un pulso para cambiarlo: acento fuerte → acento → normal → silencio</p>
+
+    <div class="controls">
+      <button id="m-play" class="primary big">▶ Empezar</button>
+      <button id="m-tap" class="secondary big">Tap</button>
+    </div>
+
+    <div class="grid">
+      <label>Compás <select id="m-sig"></select></label>
+      <label>Figura por pulso <select id="m-pattern"></select></label>
+      <label id="m-swing-wrap" hidden>Swing <span id="m-swing-val" class="muted"></span>
+        <input type="range" id="m-swing" min="50" max="75" value="67"></label>
+      <label>Sonido
+        <select id="m-sound"><option value="click">Click</option><option value="wood">Madera</option><option value="beep">Pitido</option></select>
+      </label>
+      <label>Volumen <input type="range" id="m-vol" min="0" max="100" value="80"></label>
+      <label>Vol. subdivisión <input type="range" id="m-subvol" min="0" max="100" value="50"></label>
+    </div>
+
+    <details>
+      <summary>Entrenador de velocidad</summary>
+      <label class="check"><input type="checkbox" id="m-tr-on"> Activado</label>
+      <p>Subir <input type="number" id="m-tr-step" min="1" max="50" value="5"> BPM
+        cada <input type="number" id="m-tr-bars" min="1" max="64" value="4"> compases
+        hasta <input type="number" id="m-tr-max" min="20" max="300" value="160"> BPM</p>
+    </details>
+    <details>
+      <summary>Compases en silencio</summary>
+      <label class="check"><input type="checkbox" id="m-gap-on"> Activado</label>
+      <p>Tocar <input type="number" id="m-gap-play" min="1" max="32" value="3"> compases y
+        silenciar <input type="number" id="m-gap-mute" min="1" max="32" value="1"></p>
+      <p class="small muted">Comprueba si mantienes el tempo sin ayuda.</p>
+    </details>
+  </section>
+</main>
+
+<nav class="tabs">
+  <button data-view="tuner" class="active">🎸<span>Afinador</span></button>
+  <button data-view="metro">⏱<span>Metrónomo</span></button>
+</nav>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
