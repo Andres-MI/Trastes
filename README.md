@@ -1,6 +1,6 @@
 # Trastes
 
-Afinador y metrónomo para guitarra y bajo. Es una PWA: funciona sin conexión, se instala en el móvil y no necesita compilación.
+Afinador y metrónomo para guitarra y bajo, hecho en Flutter. La versión web anterior (PWA) está en [`pwa/`](pwa/).
 
 ## Funciones
 **Afinador**
@@ -10,18 +10,29 @@ Afinador y metrónomo para guitarra y bajo. Es una PWA: funciona sin conexión, 
 - Tono de referencia por cuerda, La4 configurable y notación Do-Re-Mi o C-D-E
 
 **Metrónomo**
-- 20–300 BPM, tap tempo y barra espaciadora en escritorio
+- 20–300 BPM y tap tempo
 - Compases simples y de amalgama (5/8, 7/8, 9/8, 12/8…) con acentos editables
 - Figuras: corcheas, tresillos, semicorcheas, quintillos, seisillos, galopes, puntillo, shuffle y swing ajustable
 - Entrenador de velocidad y compases en silencio
+- Golpes programados sobre el reloj del motor de audio (`flutter_soloud` + `playScheduled`), para que el tempo no se desfase
 
-## Probar en local
+## Estructura
 ```
-python3 -m http.server 8000
+lib/core/      lógica pura y testeable: detección de tono, ritmo, síntesis de sonidos
+lib/services/  audio (SoLoud), micrófono (record) y ajustes guardados
+lib/ui/        pantallas
+test/          tests unitarios y de interfaz
 ```
-Abre http://localhost:8000. El micrófono solo funciona con HTTPS o en localhost.
 
-## Publicar
-- **GitHub Pages:** Settings → Pages → rama `main`, carpeta raíz.
-- **APK:** con la web ya publicada, usa https://www.pwabuilder.com o Bubblewrap para generar el APK o AAB.
-- Al publicar cambios, sube `VERSION` en `sw.js`.
+## Conseguir el APK
+Cada push a `main` o a `flutter` compila el APK en GitHub Actions: pestaña **Actions → Android APK →** la última ejecución → artefacto **trastes-apk**.
+Si creas una etiqueta `v*` (por ejemplo `git tag v0.1.0 && git push --tags`), el APK se adjunta a una release y puedes descargarlo directamente desde el móvil.
+
+El APK está firmado con la clave de depuración. Sirve para instalarlo en tu móvil; para publicarlo en Google Play hará falta una clave propia.
+
+## Desarrollo local
+```
+flutter pub get
+flutter test
+flutter run          # con un móvil conectado o un emulador
+```

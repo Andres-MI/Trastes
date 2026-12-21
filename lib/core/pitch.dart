@@ -1,0 +1,116 @@
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+/// Detección de tono con YIN (de Cheveigné & Kawahara, 2002).
+/// Rango: del Si0 del bajo de 5 cuerdas (30,9 Hz) al traste 24 de la guitarra (≈1319 Hz).
+const double minFreq = 25;
+const double maxFreq = 1400;
+const double yinThreshold = 0.12;
+
+/// Devuelve la frecuencia fundamental o `null` si no hay tono claro.
+/// [buf] debe contener al menos 2 × (sr / minFreq) muestras (4096 a 44,1–48 kHz).
+double? yin(Float64List buf, int sr) {
+  final w = buf.length >> 1;
+  final tauMin = math.max(2, sr ~/ maxFreq);
+  final tauMax = math.min(w - 1, sr ~/ minFreq);
+  final d = Float64List(tauMax + 2);
+
+  // Función diferencia
+  for (var tau = 1; tau <= tauMax + 1; tau++) {
+    var s = 0.0;
+    for (var j = 0; j < w; j++) {
+      final x = buf[j] - buf[j + tau];
+      s += x * x;
+    }
+    d[tau] = s;
+  }
+  // Diferencia normalizada acumulada
+  d[0] = 1;
+  var run = 0.0;
+  for (var tau = 1; tau <= tauMax + 1; tau++) {
+    run += d[tau];
+    d[tau] = run == 0 ? 1 : d[tau] * tau / run;
+  }
+  // Primer mínimo bajo el umbral (evita errores de octava)
+  var t = -1;
+  for (var tau = tauMin; tau <= tauMax; tau++) {
+    if (d[tau] < yinThreshold) {
+      while (tau + 1 <= tauMax && d[tau + 1] < d[tau]) {
+        tau++;
+      }
+      t = tau;
+      break;
+    }
+  }
+  if (t < 0) return null;
+  // Interpolación parabólica para precisión sub-muestra
+  final a = d[t - 1], b = d[t], c = d[t + 1];
+  final den = a + c - 2 * b;
+  final tf = den == 0 ? t.toDouble() : t + (a - c) / (2 * den);
+  return sr / tf;
+}
+
+double rms(Float64List buf) {
+  var s = 0.0;
+  for (final x in buf) {
+    s += x * x;
+  }
+  return math.sqrt(s / buf.length);
+}
+
+/// Suaviza lecturas con una mediana; si la nota salta más de un semitono, empieza de cero.
+class PitchSmoother {
+  final int size;
+  final _history = <double>[];
+
+  PitchSmoother([this.size = 5]);
+
+  double add(double freq) {
+    final med = value;
+    if (med != null && (12 * math.log(freq / med) / math.ln2).abs() > 1) _history.clear();
+    _history.add(freq);
+    if (_history.length > size) _history.removeAt(0);
+    return value!;
+  }
+
+  double? get value {
+    if (_history.isEmpty) return null;
+    final s = [..._history]..sort();
+    return s[s.length >> 1];
+  }
+
+  void clear() => _history.clear();
+}
+
+/// Filtro biquad (fórmulas del "Audio EQ Cookbook" de R. Bristow-Johnson).
+class Biquad {
+  late double _b0, _b1, _b2, _a1, _a2;
+  double _x1 = 0, _x2 = 0, _y1 = 0, _y2 = 0;
+
+  Biquad.lowpass(double freq, int sr, [double q = 0.707]) {
+    final w = 2 * math.pi * freq / sr, cw = math.cos(w), alpha = math.sin(w) / (2 * q);
+    _set((1 - cw) / 2, 1 - cw, (1 - cw) / 2, 1 + alpha, -2 * cw, 1 - alpha);
+  }
+
+  Biquad.bandpass(double freq, int sr, double q) {
+    final w = 2 * math.pi * freq / sr, cw = math.cos(w), alpha = math.sin(w) / (2 * q);
+    _set(alpha, 0, -alpha, 1 + alpha, -2 * cw, 1 - alpha);
+  }
+
+  void _set(double b0, double b1, double b2, double a0, double a1, double a2) {
+    _b0 = b0 / a0;
+    _b1 = b1 / a0;
+    _b2 = b2 / a0;
+    _a1 = a1 / a0;
+    _a2 = a2 / a0;
+  }
+
+  double process(double x) {
+    final y = _b0 * x + _b1 * _x1 + _b2 * _x2 - _a1 * _y1 - _a2 * _y2;
+    _x2 = _x1;
+    _x1 = x;
+    _y2 = _y1;
+    _y1 = y;
+    return y;
+  }
+}
