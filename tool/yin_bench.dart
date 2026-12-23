@@ -29,7 +29,9 @@ Float64List cmnd(Float64List buf, int tauMax) {
 int? firstBelow(Float64List d, int tauMin, int tauMax, double thr) {
   for (var tau = tauMin; tau <= tauMax; tau++) {
     if (d[tau] < thr) {
-      while (tau + 1 <= tauMax && d[tau + 1] < d[tau]) tau++;
+      while (tau + 1 <= tauMax && d[tau + 1] < d[tau]) {
+        tau++;
+      }
       return tau;
     }
   }
@@ -93,8 +95,9 @@ void main() {
             r[0]++;
           } else {
             r[2]++;
-            if (name.startsWith('C') && noise == 2.0)
+            if (name.startsWith('C') && noise == 2.0) {
               print('  err f=$f -> ${(rate / interp(d, t)).toStringAsFixed(1)}');
+            }
           }
         }
 
