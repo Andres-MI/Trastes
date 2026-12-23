@@ -7,16 +7,20 @@ import '../core/pitch.dart';
 
 /// Lee el micrófono y publica la frecuencia detectada.
 class TunerService extends ChangeNotifier {
-  static const _sr = 44100;
-  static const _window = 4096; // ≈93 ms: suficiente para el Si grave del bajo
-  static const _rmsGate = 0.008;
+  static const _micRate = 44100;
+  // Se analiza a la mitad de frecuencia (tras el paso bajo no se pierde nada) para que
+  // la misma ventana de 4096 muestras cubra 186 ms: más señal frente al ruido, mismo coste.
+  static const _sr = _micRate ~/ 2;
+  static const _window = 4096;
+  static const _rmsGate = 0.0015; // bajo a propósito: YIN ya descarta el ruido sin nota
 
   AudioRecorder? _rec; // se crea al activar el micrófono
   final _ring = Float64List(_window);
   final _frame = Float64List(_window);
   final _smoother = PitchSmoother();
   // Paso bajo: atenúa armónicos agudos que confunden la detección
-  Biquad _lp = Biquad.lowpass(1500, _sr);
+  Biquad _lp = Biquad.lowpass(1500, _micRate);
+  bool _skip = false; // diezmado 2:1
   int _write = 0;
   int? _oddByte;
 
@@ -39,7 +43,7 @@ class TunerService extends ChangeNotifier {
     final stream = await rec.startStream(
       const RecordConfig(
         encoder: AudioEncoder.pcm16bits,
-        sampleRate: _sr,
+        sampleRate: _micRate,
         numChannels: 1,
         autoGain: false,
         echoCancel: false,
@@ -47,7 +51,7 @@ class TunerService extends ChangeNotifier {
         androidConfig: AndroidRecordConfig(audioSource: AndroidAudioSource.mic),
       ),
     );
-    _lp = Biquad.lowpass(1500, _sr);
+    _lp = Biquad.lowpass(1500, _micRate);
     _ring.fillRange(0, _window, 0);
     _oddByte = null;
     _sub = stream.listen(_onData);
@@ -67,6 +71,9 @@ class TunerService extends ChangeNotifier {
   }
 
   // PCM 16 bits little-endian → ring buffer de floats filtrados
+  @visibleForTesting
+  void feed(Uint8List bytes) => _onData(bytes);
+
   void _onData(Uint8List bytes) {
     var i = 0;
     if (_oddByte != null && bytes.isNotEmpty) {
@@ -82,9 +89,15 @@ class TunerService extends ChangeNotifier {
 
   void _push(int u16) {
     final v = (u16 >= 0x8000 ? u16 - 0x10000 : u16) / 32768.0;
-    _ring[_write] = _lp.process(v);
+    final y = _lp.process(v);
+    _skip = !_skip;
+    if (_skip) return; // nos quedamos con una de cada dos muestras
+    _ring[_write] = y;
     _write = (_write + 1) % _window;
   }
+
+  @visibleForTesting
+  void analyze() => _analyze();
 
   void _analyze() {
     // Copia ordenada de más antigua a más reciente

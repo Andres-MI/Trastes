@@ -38,6 +38,9 @@ class MetronomeService extends ChangeNotifier {
   Future<void> start() async {
     if (playing) return;
     await _engine.ensureInit();
+    // Sin esto SoLoud apaga la salida ~500 ms después del último sonido: en un pulso
+    // o compás silenciado el reloj del motor se detenía y el metrónomo se quedaba parado.
+    _engine.soloud.setAudioDeviceIdleTimeout(null);
     try {
       await _engine.soloud.startAudioDevice();
     } catch (_) {
@@ -56,6 +59,7 @@ class MetronomeService extends ChangeNotifier {
     playing = false;
     _scheduleTimer?.cancel();
     _visualTimer?.cancel();
+    _engine.soloud.setAudioDeviceIdleTimeout(const Duration(milliseconds: 500)); // ahorro de batería
     final now = _engine.engineTime;
     for (final (t, h) in _pending) {
       if (t > now - 0.1) await _engine.soloud.stop(h);
@@ -69,6 +73,11 @@ class MetronomeService extends ChangeNotifier {
   void _schedule() {
     if (!playing) return;
     final now = _engine.engineTime;
+    // Vigilante: si el reloj lleva parado más de medio segundo (p. ej. tras una llamada), rearrancar
+    if (_sinceRaw.elapsedMilliseconds > 500) {
+      _sinceRaw.reset();
+      _engine.soloud.startAudioDevice().catchError((_) {});
+    }
     _scheduler.advance(now + _lookahead, (e) {
       final h = _engine.soloud.playScheduled(
         _engine.click(settings.sound, e.level),

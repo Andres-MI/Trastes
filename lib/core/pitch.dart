@@ -7,8 +7,12 @@ const double minFreq = 25;
 const double maxFreq = 1400;
 const double yinThreshold = 0.12;
 
+/// Señales ruidosas (móvil lejos del instrumento) no bajan del umbral: se acepta el mínimo
+/// global si es menor que esto. Con ruido puro no da lecturas falsas (ver tool/yin_bench.dart).
+const double yinFallbackMax = 0.4;
+
 /// Devuelve la frecuencia fundamental o `null` si no hay tono claro.
-/// [buf] debe contener al menos 2 × (sr / minFreq) muestras (4096 a 44,1–48 kHz).
+/// [buf] debe contener al menos 2 × (sr / minFreq) muestras (p. ej. 4096 a 22050 Hz).
 double? yin(Float64List buf, int sr) {
   final w = buf.length >> 1;
   final tauMin = math.max(2, sr ~/ maxFreq);
@@ -42,7 +46,23 @@ double? yin(Float64List buf, int sr) {
       break;
     }
   }
-  if (t < 0) return null;
+  if (t < 0) {
+    // Respaldo: mínimo global, pero preferimos un mínimo local anterior casi igual de bajo
+    // (si no, con ruido tiende a elegir el doble del periodo: una octava por debajo)
+    var g = tauMin;
+    for (var tau = tauMin; tau <= tauMax; tau++) {
+      if (d[tau] < d[g]) g = tau;
+    }
+    if (d[g] >= yinFallbackMax) return null;
+    t = g;
+    for (var tau = tauMin + 1; tau < g; tau++) {
+      if (d[tau] < d[tau - 1] && d[tau] <= d[tau + 1] && d[tau] < d[g] * 1.1 + 0.02) {
+        t = tau;
+        break;
+      }
+    }
+  }
+  if (t < 1) return null;
   // Interpolación parabólica para precisión sub-muestra
   final a = d[t - 1], b = d[t], c = d[t + 1];
   final den = a + c - 2 * b;
