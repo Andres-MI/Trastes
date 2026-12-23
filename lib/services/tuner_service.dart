@@ -107,6 +107,7 @@ class TunerService extends ChangeNotifier {
     double? f;
     if (rms(_frame) >= _rmsGate) f = yin(_frame, _sr);
     if (f != null) {
+      if (idle) _smoother.clear(); // nueva pulsación tras un silencio: empezar de cero
       freq = _smoother.add(f);
       _lastPitch = DateTime.now();
       _dimmed = false;

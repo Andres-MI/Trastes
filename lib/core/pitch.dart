@@ -78,28 +78,115 @@ double rms(Float64List buf) {
   return math.sqrt(s / buf.length);
 }
 
-/// Suaviza lecturas con una mediana; si la nota salta más de un semitono, empieza de cero.
+/// Suavizado adaptativo de lecturas (en cents, escala logarítmica).
+/// - Promedia la ventana más larga (hasta [maxWindow] lecturas ≈ 1 s) que no muestre tendencia:
+///   con la nota estable promedia mucho; al girar la clavija la ventana se acorta sola.
+/// - Dentro de la ventana descarta lecturas atípicas.
+/// - Un salto de más de un semitono solo se acepta si lo confirman 2 lecturas seguidas
+///   (una lectura suelta a una octava por culpa del ruido se ignora).
 class PitchSmoother {
-  final int size;
-  final _history = <double>[];
+  final int maxWindow;
 
-  PitchSmoother([this.size = 5]);
+  /// Lecturas usadas para seguir una tendencia (≈0,6 s).
+  static const trendFit = 12;
+
+  /// Sensibilidad para detectar tendencia (en desviaciones típicas del ruido).
+  static const trendK = 1.5;
+  final _win = <double>[]; // cents absolutos, de más antigua a más reciente
+  final _pending = <double>[]; // posible cambio de nota sin confirmar
+
+  PitchSmoother([this.maxWindow = 20]);
+
+  static double _cents(double f) => 1200 * math.log(f) / math.ln2;
+  static double _freq(double c) => math.pow(2, c / 1200).toDouble();
 
   double add(double freq) {
-    final med = value;
-    if (med != null && (12 * math.log(freq / med) / math.ln2).abs() > 1) _history.clear();
-    _history.add(freq);
-    if (_history.length > size) _history.removeAt(0);
+    final c = _cents(freq);
+    final est = _estimate();
+    if (est != null && (c - est).abs() > 100) {
+      _pending.add(c);
+      if (_pending.length > 2) _pending.removeAt(0);
+      if (_pending.length == 2 && (_pending[0] - _pending[1]).abs() < 50) {
+        _win
+          ..clear()
+          ..addAll(_pending);
+        _pending.clear();
+      }
+    } else {
+      _pending.clear();
+      _win.add(c);
+      if (_win.length > maxWindow) _win.removeAt(0);
+    }
     return value!;
   }
 
-  double? get value {
-    if (_history.isEmpty) return null;
-    final s = [..._history]..sort();
-    return s[s.length >> 1];
+  static double _median(List<double> v) {
+    final s = [...v]..sort();
+    final n = s.length;
+    return n.isOdd ? s[n >> 1] : (s[n ~/ 2 - 1] + s[n ~/ 2]) / 2;
   }
 
-  void clear() => _history.clear();
+  static double _mad(List<double> v) {
+    final m = _median(v);
+    return 1.4826 * _median([for (final x in v) (x - m).abs()]);
+  }
+
+  static double _mean(List<double> v) => v.reduce((a, b) => a + b) / v.length;
+
+  double? _estimate() {
+    final n = _win.length;
+    if (n == 0) return null;
+    if (n < 4) return _median(_win);
+    // Ruido de las lecturas a partir de diferencias sucesivas (no le afecta una tendencia lineal)
+    final diffs = [for (var i = 1; i < n; i++) _win[i] - _win[i - 1]];
+    final sigma = _mad(diffs) / math.sqrt2;
+    // Ventana más larga sin tendencia: la media de su 1ª mitad y la de su 2ª mitad coinciden
+    var len = 3;
+    for (var k = n; k > 3; k--) {
+      final w = _win.sublist(n - k);
+      final half = k ~/ 2;
+      final drift = (_mean(w.sublist(k - half)) - _mean(w.sublist(0, half))).abs();
+      if (drift <= trendK * sigma * math.sqrt(4 / k) + 0.3) {
+        len = k;
+        break;
+      }
+    }
+    final lim = math.max(1.0, 3 * sigma);
+    if (len == n || len >= trendFit) {
+      // Sin tendencia: media sin atípicos
+      final w = _win.sublist(n - len);
+      final m = _median(w);
+      final kept = [
+        for (final x in w)
+          if ((x - m).abs() <= lim) x,
+      ];
+      return kept.isEmpty ? m : _mean(kept);
+    }
+    // Con tendencia (clavija girando): recta por mínimos cuadrados sobre las últimas lecturas,
+    // evaluada en la más reciente. Sigue el movimiento sin el retraso de una media.
+    final w = _win.sublist(n - math.min(n, trendFit));
+    final k = w.length;
+    final xm = (k - 1) / 2, ym = _mean(w);
+    var sxy = 0.0, sxx = 0.0;
+    for (var i = 0; i < k; i++) {
+      sxy += (i - xm) * (w[i] - ym);
+      sxx += (i - xm) * (i - xm);
+    }
+    final fit = ym + sxy / sxx * (k - 1 - xm);
+    // Sin pasarse del rango de las últimas lecturas (evita que se pase de largo al parar la clavija)
+    final recent = _win.sublist(n - 3);
+    return fit.clamp(recent.reduce(math.min), recent.reduce(math.max));
+  }
+
+  double? get value {
+    final e = _estimate();
+    return e == null ? null : _freq(e);
+  }
+
+  void clear() {
+    _win.clear();
+    _pending.clear();
+  }
 }
 
 /// Filtro biquad (fórmulas del "Audio EQ Cookbook" de R. Bristow-Johnson).

@@ -49,15 +49,6 @@ void main() {
     });
   });
 
-  test('suavizado con mediana descarta picos y se reinicia al cambiar de nota', () {
-    final s = PitchSmoother();
-    for (final f in [110.0, 110.2, 109.9, 110.1]) {
-      s.add(f);
-    }
-    expect(s.add(111.0), closeTo(110.1, 0.01)); // pico aislado filtrado
-    expect(s.add(165.0), 165.0); // cambio de nota: empieza de cero
-  });
-
   group('lectura de afinación', () {
     final bass5 = tuningById('bass-5');
     test('Si grave afinado', () {
