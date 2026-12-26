@@ -145,7 +145,21 @@ class _TunerPageState extends State<TunerPage> {
                 duration: const Duration(milliseconds: 120),
                 builder: (_, cents, _) => Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: CustomPaint(size: const Size(260, 140), painter: _GaugePainter(cents, inTune)),
+                  child: SizedBox(
+                    width: 320,
+                    height: 140,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        CustomPaint(size: const Size(260, 140), painter: _GaugePainter(cents, inTune)),
+                        // Notas vecinas: el extremo izquierdo del arco va hacia la anterior, el derecho hacia la siguiente
+                        if (r != null) ...[
+                          Positioned(left: 0, bottom: 0, child: _neighbor(r.nearestNote - 1, 'más grave', true)),
+                          Positioned(right: 0, bottom: 0, child: _neighbor(r.nearestNote + 1, 'más aguda', false)),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
               Text(
@@ -187,6 +201,30 @@ class _TunerPageState extends State<TunerPage> {
       ],
     );
   }
+
+  Widget _neighbor(int midi, String caption, bool left) => SizedBox(
+    width: 76,
+    child: Column(
+      crossAxisAlignment: left ? CrossAxisAlignment.start : CrossAxisAlignment.end,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (left) const Icon(Icons.arrow_left, color: muted, size: 22),
+              Text(
+                noteLabel(midi, _notation),
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: muted),
+              ),
+              if (!left) const Icon(Icons.arrow_right, color: muted, size: 22),
+            ],
+          ),
+        ),
+        Text(caption, style: const TextStyle(fontSize: 11, color: muted)),
+      ],
+    ),
+  );
 
   Widget _stringButton(int i, int midi, PitchReading? r) {
     final active = r != null && !tuner.idle && r.targetString == midi;
